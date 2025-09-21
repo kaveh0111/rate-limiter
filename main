@@ -1,0 +1,30 @@
+#include <atomic>
+#include <chrono>
+
+constexpr int USER_REQ_LIMIT = 100;
+constexpr std::chrono::seconds USER_REQ_LIMIT_RESET_SECONDS(3600);
+
+class MyClass {
+public:
+    void resetCounter() noexcept {
+        m_counter.store(USER_REQ_LIMIT, std::memory_order_relaxed);
+    }
+
+    // Consume one permit if available.
+    bool tryRequest() noexcept {
+        int cur = m_counter.load(std::memory_order_relaxed);
+        while (cur > 0) {
+            if (m_counter.compare_exchange_weak(
+                    cur, cur - 1,
+                    std::memory_order_relaxed,
+                    std::memory_order_relaxed)) {
+                return true;  // success
+            }
+            // 'cur' is updated with the latest value; loop and re-check > 0
+        }
+        return false; // no permits
+    }
+
+private:
+    std::atomic<int> m_counter{USER_REQ_LIMIT};
+};
